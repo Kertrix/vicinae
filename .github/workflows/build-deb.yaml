@@ -1,0 +1,93 @@
+name: Build DEB Package
+on:
+  push:
+    branches: [main, develop]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-deb:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake \
+            ninja-build \
+            nodejs \
+            libssl-dev \
+            libwayland-dev \
+            qt6-base-dev \
+            qt6-wayland-dev \
+            qt6-svg-dev \
+            qt6-svg-plugins \
+            qt6-svg-private-dev \
+            libqt6svg6 \
+            qtkeychain-qt6-dev \
+            protobuf-compiler \
+            cmark-gfm \
+            layer-shell-qt \
+            libqalculate-dev \
+            libminizip-dev \
+            zlib1g-dev \
+            librapidfuzz-cpp-dev \
+            libprotobuf-dev \
+            libcmark-gfm-dev \
+            checkinstall
+
+      - name: Get version
+        id: version
+        run: |
+          if [[ $GITHUB_REF == refs/tags/* ]]; then
+            VERSION=${GITHUB_REF#refs/tags/v}
+          else
+            VERSION="0.0.0-git$(git rev-parse --short HEAD)"
+          fi
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Configure CMake
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr
+
+      - name: Build
+        run: cmake --build build --parallel $(nproc)
+
+      - name: Create DEB package
+        run: |
+          cd build
+          sudo checkinstall --install=no --fstrans=yes --pkgname=vicinae \
+            --pkgversion=${{ steps.version.outputs.VERSION }} \
+            --pkgrelease=1 \
+            --pkglicense=GPL \
+            --pkggroup=utils \
+            --maintainer="Vicinae Team" \
+            --requires="libqt6core6,libqt6gui6,libqt6widgets6,libqt6svg6,libqt6waylandclient6,libqalculate22,libprotobuf23,libcmark-gfm0,libminizip1,zlib1g,libssl3,qtkeychain-qt6-1" \
+            --nodoc \
+            --deldoc=yes \
+            --deldesc=yes \
+            --delspec=yes \
+            --backup=no \
+            -y \
+            cmake --install . --prefix /usr
+
+      - name: Rename package
+        run: |
+          mv build/vicinae_${{ steps.version.outputs.VERSION }}-1_amd64.deb \
+             vicinae_${{ steps.version.outputs.VERSION }}_amd64.deb
+
+      - name: Upload DEB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vicinae-deb
+          path: vicinae_*.deb
