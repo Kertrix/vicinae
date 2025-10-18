@@ -1,10 +1,15 @@
 #include "clipboard-history-view.hpp"
+#include "actions/root-search/root-search-actions.hpp"
 #include "clipboard-actions.hpp"
+#include "keyboard/keybind-manager.hpp"
 #include "manage-quicklinks-command.hpp"
 #include "services/clipboard/clipboard-db.hpp"
+#include "services/clipboard/clipboard-service.hpp"
 #include "services/keybinding/keybinding-service.hpp"
 #include "services/toast/toast-service.hpp"
 #include "layout.hpp"
+#include "theme.hpp"
+#include "ui/empty-view/empty-view.hpp"
 #include "ui/text-file-viewer/text-file-viewer.hpp"
 #include "ui/action-pannel/push-action.hpp"
 #include "ui/alert/alert.hpp"
@@ -37,7 +42,7 @@ class PasteClipboardSelection : public PasteToFocusedWindowAction {
 
   void execute(ApplicationContext *ctx) override {
     setConcealed();
-    loadClipboardData(Clipboard::SelectionRecordHandle{m_id});
+    loadClipboardData(Clipboard::SelectionRecordHandle(m_id));
     PasteToFocusedWindowAction::execute(ctx);
   }
 
@@ -57,7 +62,7 @@ class CopyClipboardSelection : public AbstractAction {
       return;
     }
 
-    toast->setToast("Failed to copy to clipboard", ToastPriority::Danger);
+    toast->failure("Failed to copy to clipboard");
   }
 
 public:
@@ -129,6 +134,11 @@ class ClipboardHistoryDetail : public DetailWithMetadataWidget {
         .text = entry.mimeType,
         .title = "Mime",
     };
+
+    if (entry.encryption != ClipboardEncryptionType::None) {
+      mime.icon = ImageURL::builtin("key").setFill(SemanticColor::Green);
+    }
+
     auto size = MetadataLabel{
         .text = formatSize(entry.size),
         .title = "Size",
@@ -157,7 +167,7 @@ class ClipboardHistoryDetail : public DetailWithMetadataWidget {
 
     if (Utils::isTextMimeType(mime)) {
       auto viewer = new TextFileViewer;
-      viewer->load(QByteArray(path.c_str()));
+      viewer->load(path);
       return VStack().add(viewer).buildWidget();
     }
 
@@ -202,7 +212,7 @@ class ClipboardHistoryDetail : public DetailWithMetadataWidget {
       return icon;
     }
 
-    if (Utils::isTextMimeType(mimeName)) {
+    if (Utils::isTextMimeType(mimeName) || mimeName == "text/uri-list") {
       auto viewer = new TextFileViewer;
       viewer->load(data);
       return VStack().add(viewer).buildWidget();
@@ -211,10 +221,45 @@ class ClipboardHistoryDetail : public DetailWithMetadataWidget {
     return detailForUnmatchedMime(mime);
   }
 
-  QWidget *createEntryWidget(const ClipboardHistoryEntry &entry) {
-    auto data = ServiceRegistry::instance()->clipman()->decryptMainSelectionOffer(entry.id);
+  QWidget *detailForFailedDecryption() {
+    auto empty = new EmptyViewWidget;
+    empty->setIcon(ImageURL::builtin("key").setFill(SemanticColor::Red));
+    empty->setTitle("Decryption failed");
+    empty->setDescription(
+        "Vicinae could not decrypt the data for this selection. This is most likely caused by a "
+        "keychain software change. To fix this disable encryption in the clipboard extension settings.");
 
-    return detailForMime(data, entry.mimeType);
+    return empty;
+  }
+
+  QWidget *detailForMissingEncryption() {
+    auto empty = new EmptyViewWidget;
+    empty->setIcon(ImageURL::builtin("key").setFill(SemanticColor::Orange));
+    empty->setTitle("Data is encrypted");
+    empty->setDescription(
+        "Data for this selection was previously encrypted but the clipboard is not currently "
+        "configured to use encryption. You should be able to fix this by enabling it in the clipboard "
+        "extension settings.");
+
+    return empty;
+  }
+
+  QWidget *detailForError(ClipboardService::OfferDecryptionError error) {
+    switch (error) {
+    case ClipboardService::OfferDecryptionError::DecryptionRequired:
+      return detailForMissingEncryption();
+    case ClipboardService::OfferDecryptionError::DecryptionFailed:
+      return detailForFailedDecryption();
+    }
+    return nullptr;
+  }
+
+  QWidget *createEntryWidget(const ClipboardHistoryEntry &entry) {
+    auto clipman = ServiceRegistry::instance()->clipman();
+    auto data = clipman->getMainOfferData(entry.id);
+
+    if (!data) { return detailForError(data.error()); }
+    return detailForMime(data.value(), entry.mimeType);
   }
 
 public:
@@ -239,7 +284,7 @@ class RemoveSelectionAction : public AbstractAction {
     if (clipman->removeSelection(_id)) {
       toast->setToast("Entry removed");
     } else {
-      toast->setToast("Failed to remove entry", ToastPriority::Danger);
+      toast->setToast("Failed to remove entry", ToastStyle::Danger);
     }
   }
 
@@ -280,10 +325,10 @@ class EditClipboardSelectionKeywordsView : public ManagedFormView {
     auto toast = context()->services->toastService();
 
     if (clipman->setKeywords(m_selectionId, m_keywords->text())) {
-      toast->setToast("Keywords edited", ToastPriority::Success);
+      toast->setToast("Keywords edited", ToastStyle::Success);
       popSelf();
     } else {
-      toast->setToast("Failed to edit keywords", ToastPriority::Danger);
+      toast->setToast("Failed to edit keywords", ToastStyle::Danger);
     }
   }
 
@@ -308,7 +353,7 @@ public:
 
 class EditClipboardKeywordsAction : public PushAction<EditClipboardSelectionKeywordsView, QString> {
   QString title() const override { return "Edit keywords"; }
-  ImageURL icon() const override { return ImageURL::builtin("text"); }
+  std::optional<ImageURL> icon() const override { return ImageURL::builtin("text"); }
 
 public:
   EditClipboardKeywordsAction(const QString &id) : PushAction(id) {}
@@ -336,7 +381,7 @@ class RemoveAllSelectionsAction : public AbstractAction {
 
 public:
   QString title() const override { return "Remove all"; }
-  ImageURL icon() const override { return ImageURL::builtin("trash"); }
+  std::optional<ImageURL> icon() const override { return ImageURL::builtin("trash"); }
 
   RemoveAllSelectionsAction() { setStyle(AbstractAction::Style::Danger); }
 };
@@ -347,35 +392,35 @@ public:
 
   std::unique_ptr<ActionPanelState> newActionPanel(ApplicationContext *ctx) const override {
     auto panel = std::make_unique<ActionPanelState>();
+    auto clipman = ctx->services->clipman();
+    auto mainSection = panel->createSection();
+    bool isCopyable = info.encryption == ClipboardEncryptionType::None || clipman->isEncryptionReady();
+
+    if (!isCopyable) { mainSection->addAction(new OpenItemPreferencesAction("extension.clipboard")); }
+
     auto wm = ctx->services->windowManager();
     auto pin = new PinClipboardAction(info.id, !info.pinnedAt);
-    auto copyToClipboard = new CopyClipboardSelection(info.id);
     auto editKeywords = new EditClipboardKeywordsAction(info.id);
     auto remove = new RemoveSelectionAction(info.id);
     auto removeAll = new RemoveAllSelectionsAction();
-    auto mainSection = panel->createSection();
 
-    editKeywords->setShortcut({.key = "E", .modifiers = {"ctrl"}});
-
+    editKeywords->setShortcut(Keybind::EditAction);
     remove->setStyle(AbstractAction::Style::Danger);
-    remove->setShortcut({.key = "X", .modifiers = {"ctrl"}});
-    removeAll->setShortcut({.key = "X", .modifiers = {"ctrl", "shift"}});
+    remove->setShortcut(Keybind::RemoveAction);
+    removeAll->setShortcut(Keybind::DangerousRemoveAction);
+    pin->setShortcut(Keybind::PinAction);
 
-    pin->setShortcut({.key = "P", .modifiers = {"shift", "ctrl"}});
+    if (isCopyable) {
+      auto copyToClipboard = new CopyClipboardSelection(info.id);
+      if (wm->canPaste()) {
+        auto paste = new PasteClipboardSelection(info.id);
+        mainSection->addAction(paste);
+      } else {
+        copyToClipboard->setPrimary(true);
+      }
 
-    if (wm->canPaste()) {
-      auto paste = new PasteClipboardSelection(info.id);
-
-      paste->setShortcut({.key = "return"});
-      paste->setPrimary(true);
-      mainSection->addAction(paste);
-      copyToClipboard->setShortcut({.key = "return", .modifiers = {"shift"}});
-    } else {
-      copyToClipboard->setPrimary(true);
-      copyToClipboard->setShortcut({.key = "return"});
+      mainSection->addAction(copyToClipboard);
     }
-
-    mainSection->addAction(copyToClipboard);
 
     auto toolsSection = panel->createSection();
     auto dangerSection = panel->createSection();
@@ -529,9 +574,10 @@ void ClipboardHistoryView::handleListFinished() {
 }
 
 void ClipboardHistoryView::selectionChanged(const OmniList::AbstractVirtualItem *next,
-                                            const OmniList::AbstractVirtualItem *previous) const {
+                                            const OmniList::AbstractVirtualItem *previous) {
   if (!next) {
     m_split->setDetailVisibility(false);
+    clearActions();
     return;
   }
 
@@ -611,7 +657,7 @@ bool ClipboardHistoryView::inputFilter(QKeyEvent *event) {
     }
   }
 
-  if (KeyBindingService::isSearchAccessoryKey(event, keybinding)) {
+  if (KeybindManager::instance()->resolve(Keybind::OpenSearchAccessorySelector) == event) {
     m_filterInput->openSelector();
     return true;
   }

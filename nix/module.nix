@@ -2,12 +2,11 @@
   config,
   pkgs,
   lib,
-  self,
   ...
 }:
 let
   cfg = config.services.vicinae;
-  vicinaePkg = self.outputs.packages.${pkgs.system}.default;
+  vicinaePkg = pkgs.callPackage ./vicinae.nix { };
 in
 {
 
@@ -33,6 +32,15 @@ in
       type = lib.types.bool;
       default = true;
       description = "If vicinae should use the layer shell";
+    };
+
+    extensions = lib.mkOption {
+      type = lib.types.listOf lib.types.package;
+      default = [ ];
+      description = ''
+        List of Vicinae extensions to install.
+        You can use the `mkVicinaeExtension` function from the overlay to create extensions.
+      '';
     };
 
     themes = lib.mkOption {
@@ -110,6 +118,13 @@ in
           text = builtins.toJSON theme;
         }
       ) cfg.themes;
+
+    xdg.dataFile = builtins.listToAttrs (
+      builtins.map (item: {
+        name = "vicinae/extensions/${item.name}";
+        value.source = item;
+      }) config.services.vicinae.extensions
+    );
 
     systemd.user.services.vicinae = {
       Unit = {

@@ -6,9 +6,7 @@ set(TARGET vicinae)
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets Sql Network Svg DBus)
 find_package(OpenSSL REQUIRED)
 
-
-
-list(APPEND LIBS  Qt6::Widgets Qt6::Sql Qt6::Network Qt6::Svg Qt6::DBus qt6keychain ${CMARK_LIBRARY} protobuf::libprotobuf minizip OpenSSL::Crypto wayland-client xdgpp)
+list(APPEND LIBS  Qt6::Widgets Qt6::Sql Qt6::Network Qt6::Svg Qt6::DBus ${CMARK_LIBRARY} protobuf::libprotobuf minizip OpenSSL::Crypto wayland-client xdgpp qt6keychain)
 
 set(WLR_CLIP_BIN ${CMAKE_BINARY_DIR}/wlr-clip/wlr-clip${CMAKE_EXECUTABLE_SUFFIX})
 set(ASSET_PATH ${CMAKE_CURRENT_SOURCE_DIR}/assets)
@@ -56,6 +54,8 @@ set(SRCS
 	src/cli/cli.cpp
 	src/cli/server.hpp
 	src/cli/server.cpp
+
+	src/ui/spinner/spinner.hpp
 
 	src/ui/dmenu-view/dmenu-view.hpp
 	src/ui/dmenu-view/dmenu-view.cpp
@@ -147,11 +147,15 @@ set(SRCS
 	src/services/clipboard/clipboard-db.cpp
 	src/services/clipboard/wlr/wlr-clipboard-server.hpp
 	src/services/clipboard/wlr/wlr-clipboard-server.cpp
+	src/services/clipboard/qt/qt-clipboard-server.hpp
+	src/services/clipboard/qt/qt-clipboard-server.cpp
+	src/services/clipboard/x11/x11-clipboard-server.hpp
 	src/services/clipboard/dummy/dummy-clipboard-server.hpp
 	src/services/clipboard/dummy/dummy-clipboard-server.cpp
 	src/services/clipboard/clipboard-server-factory.hpp
 	src/services/clipboard/clipboard-server-factory.cpp
 	src/services/clipboard/clipboard-service.hpp
+	src/services/clipboard/clipboard-encrypter.cpp
 	src/services/clipboard/clipboard-service.cpp
 	src/services/clipboard/gnome/gnome-clipboard-server.hpp
 	src/services/clipboard/gnome/gnome-clipboard-server.cpp
@@ -245,6 +249,9 @@ set(SRCS
 	src/ui/image/qicon-image-loader.cpp
 	src/ui/image/emoji-image-loader.cpp
 
+	src/ui/spinner/spinner.hpp
+	src/ui/spinner/spinner.cpp
+
 	src/ui/icon-button/icon-button.hpp
 	src/ui/icon-button/icon-button.cpp
 
@@ -280,8 +287,6 @@ set(SRCS
 
 		src/ui/image/url.hpp
 
-
-	src/calculator-history-command.hpp
 
 	include/create-quicklink-command.hpp
 
@@ -360,6 +365,14 @@ set(SRCS
 	src/ui/color-circle/color_circle.cpp
 	src/ui/toast/toast.hpp
 	src/ui/toast/toast.cpp
+	src/ui/color-box/color-box.cpp
+
+	src/lib/keyboard/keybind-manager.hpp
+	src/lib/keyboard/keybind-manager.cpp
+	src/lib/keyboard/keyboard.cpp
+
+	src/ui/shortcut-recorder/shortcut-recorder.hpp
+	src/ui/shortcut-recorder/shortcut-recorder.cpp
 
 	# settings
 	src/settings/settings-window.hpp
@@ -369,6 +382,7 @@ set(SRCS
 	src/settings/command-metadata-settings-detail.cpp
 	src/settings/extension-settings-detail.cpp
 	src/settings/app-settings-detail.cpp
+	src/settings/keybind-settings.cpp
 
 	src/ui/omni-tree/omni-tree.hpp
 	src/ui/omni-tree/omni-tree.cpp
@@ -378,13 +392,20 @@ set(SRCS
 	src/extensions/clipboard/clipboard-history-command.cpp
 	src/extensions/clipboard/history/clipboard-history-view.hpp
 	src/extensions/clipboard/history/clipboard-history-view.cpp
+	src/extensions/calculator/history/calculator-history-view.hpp
+	src/extensions/calculator/history/calculator-history-view.cpp
+
+	src/extensions/raycast/store/store-detail-view.cpp
+	src/extensions/raycast/store/store-listing-view.cpp
 
 	src/extensions/vicinae/refresh-apps-command.hpp
 	src/extensions/vicinae/refresh-apps-command.cpp
 	src/extensions/power-management/power-management-extension.cpp
+	src/extensions/root/root-search-view.cpp
 
 	src/extensions/system/browse-apps/browse-apps-view.cpp
 
+	src/ui/screenshot-list/screenshot-list.hpp
 	src/ui/switch/switch.hpp
 	src/ui/switch/switch.cpp
 	src/ui/file-picker/file-picker.hpp
@@ -396,6 +417,7 @@ set(SRCS
 
 	src/ui/typography/typography.hpp
 	src/ui/typography/typography.cpp
+
 
 	src/ui/preference-dropdown/preference-dropdown.hpp
 	src/ui/preference-dropdown/preference-dropdown.cpp

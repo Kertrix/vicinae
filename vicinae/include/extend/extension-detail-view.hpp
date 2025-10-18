@@ -33,17 +33,15 @@ public:
   ExtensionDetailView()
       : markdownEditor(new MarkdownRenderer), metadata(new VerticalMetadata()),
         m_split(new SplitDetailWidget) {
+    setDefaultActionShortcuts({Keyboard::Shortcut::enter(), Keyboard::Shortcut::submit()});
     m_split->setMainWidget(markdownEditor);
     m_split->setDetailWidget(metadata);
     m_split->setRatio(0.40);
-
+    markdownEditor->textEdit()->setFocusPolicy(Qt::StrongFocus);
     VStack().add(m_split).imbue(this);
-
-    setDefaultActionShortcuts({
-        {.key = "return"},
-        {.key = "return", .modifiers = {"shift"}},
-    });
   }
+
+  void initialize() override { markdownEditor->textEdit()->setFocus(); }
 
   void render(const RenderModel &model) override {
     auto newModel = std::get<RootDetailModel>(model);

@@ -14,10 +14,10 @@
 
 namespace ui = proto::ext::ui;
 
-static const std::unordered_map<ui::ToastStyle, ToastPriority> toastMap = {
-    {ui::ToastStyle::Success, ToastPriority::Success}, {ui::ToastStyle::Info, ToastPriority::Info},
-    {ui::ToastStyle::Warning, ToastPriority::Warning}, {ui::ToastStyle::Error, ToastPriority::Danger},
-    {ui::ToastStyle::Dynamic, ToastPriority::Dynamic},
+static const std::unordered_map<ui::ToastStyle, ToastStyle> toastMap = {
+    {ui::ToastStyle::Success, ToastStyle::Success}, {ui::ToastStyle::Info, ToastStyle::Info},
+    {ui::ToastStyle::Warning, ToastStyle::Warning}, {ui::ToastStyle::Error, ToastStyle::Danger},
+    {ui::ToastStyle::Dynamic, ToastStyle::Dynamic},
 };
 
 UIRequestRouter::UIRequestRouter(ExtensionNavigationController *navigation, ToastService &toast)
@@ -62,10 +62,10 @@ PromiseLike<proto::ext::extension::Response *> UIRequestRouter::route(const prot
   // return makeErrorResponse("Unhandled UI request");
 }
 
-ToastPriority UIRequestRouter::parseProtoToastStyle(ui::ToastStyle style) {
+ToastStyle UIRequestRouter::parseProtoToastStyle(ui::ToastStyle style) {
   if (auto it = toastMap.find(style); it != toastMap.end()) return it->second;
 
-  return ToastPriority::Success;
+  return ToastStyle::Success;
 }
 
 void UIRequestRouter::modelCreated() {
@@ -191,6 +191,13 @@ QFuture<proto::ext::extension::Response *> UIRequestRouter::confirmAlert(const u
   alert->setTitle(req.title().c_str());
   alert->setMessage(req.description().c_str());
   alert->setConfirmText(req.primary_action().title().c_str(), SemanticColor::Red);
+
+  if (req.has_icon()) {
+    ImageURL url(req.icon());
+    if (url.isBuiltin()) { url.setFill(SemanticColor::Red); }
+    alert->setIcon(url);
+  }
+
   alert->setCancelText(req.dismiss_action().title().c_str(), SemanticColor::TextPrimary);
 
   alert->setCallback([promise](bool value) mutable {

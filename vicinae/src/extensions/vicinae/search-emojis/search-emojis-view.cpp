@@ -21,10 +21,10 @@ class EditEmojiKeywordsView : public ManagedFormView {
     auto toast = context()->services->toastService();
 
     if (emojiService->setCustomKeywords(m_emoji, m_keywords->text())) {
-      toast->setToast("Keywords edited", ToastPriority::Success);
+      toast->setToast("Keywords edited", ToastStyle::Success);
       popSelf();
     } else {
-      toast->setToast("Failed to edit keywords", ToastPriority::Danger);
+      toast->setToast("Failed to edit keywords", ToastStyle::Danger);
     }
   }
 
@@ -58,11 +58,11 @@ public:
     if (emojiService->resetRanking(m_emoji)) {
       toast->setToast("Ranking successfuly reset");
     } else {
-      toast->setToast("Failed to reset ranking", ToastPriority::Danger);
+      toast->setToast("Failed to reset ranking", ToastStyle::Danger);
     }
   }
   QString title() const override { return "Reset ranking"; }
-  ImageURL icon() const override { return ImageURL::builtin("arrow-counter-clockwise"); }
+  std::optional<ImageURL> icon() const override { return ImageURL::builtin("arrow-counter-clockwise"); }
 
   ResetEmojiRankingAction(std::string_view emoji) : m_emoji(emoji) {}
 };
@@ -91,11 +91,11 @@ public:
     if (ctx->services->emojiService()->pin(m_emoji)) {
       toast->setToast("Emoji pinned");
     } else {
-      toast->setToast("Failed to pin emoji", ToastPriority::Danger);
+      toast->setToast("Failed to pin emoji", ToastStyle::Danger);
     }
   }
 
-  ImageURL icon() const override { return ImageURL::builtin("pin"); }
+  std::optional<ImageURL> icon() const override { return ImageURL::builtin("pin"); }
   QString title() const override { return "Pin emoji"; };
 
   PinEmojiAction(std::string_view emoji) : m_emoji(emoji) {}
@@ -103,7 +103,7 @@ public:
 
 class EditEmojiKeywordsAction : public PushAction<EditEmojiKeywordsView, std::string_view> {
   QString title() const override { return "Edit custom keywords"; }
-  ImageURL icon() const override { return ImageURL::builtin("text"); }
+  std::optional<ImageURL> icon() const override { return ImageURL::builtin("text"); }
 
 public:
   EditEmojiKeywordsAction(std::string_view emoji) : PushAction(emoji) {}
@@ -120,11 +120,11 @@ public:
     if (emojiService->unpin(m_emoji)) {
       toast->setToast("Emoji unpinned");
     } else {
-      toast->setToast("Failed to unpin emoji", ToastPriority::Danger);
+      toast->setToast("Failed to unpin emoji", ToastStyle::Danger);
     }
   }
 
-  ImageURL icon() const override { return ImageURL::builtin("pin-disabled"); }
+  std::optional<ImageURL> icon() const override { return ImageURL::builtin("pin-disabled"); }
   QString title() const override { return "Unpin emoji"; };
 
   UnpinEmojiAction(std::string_view emoji) : m_emoji(emoji) {}
@@ -173,7 +173,7 @@ public:
     auto resetRanking = new ResetEmojiRankingAction(info.emoji);
     auto mainSection = panel->createSection();
 
-    editKeywords->setShortcut(KeyboardShortcutModel::edit());
+    editKeywords->setShortcut(Keybind::EditAction);
 
     if (wm->canPaste()) {
       auto paste = new PasteToFocusedWindowAction(Clipboard::Text(QString::fromUtf8(info.emoji)));

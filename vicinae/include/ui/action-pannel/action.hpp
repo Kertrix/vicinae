@@ -1,8 +1,7 @@
 #pragma once
 #include "common.hpp"
-#include "extend/action-model.hpp"
-#include "../../../src/ui/image/url.hpp"
-#include "ui/keyboard.hpp"
+#include "ui/image/url.hpp"
+#include "lib/keyboard/keyboard.hpp"
 #include <qcontainerfwd.h>
 #include <qevent.h>
 #include <qlogging.h>
@@ -28,13 +27,17 @@ class AbstractAction : public NonCopyable {
 public:
   enum class Style { Normal, Danger };
 
-  void setShortcut(const KeyboardShortcutModel &shortcut) { m_shortcuts = {shortcut}; }
-  void addShortcut(const KeyboardShortcutModel &shortcut) { m_shortcuts.emplace_back(shortcut); }
+  AbstractAction() {}
+  AbstractAction(const QString &title, const std::optional<ImageURL> &icon) : m_title(title), m_icon(icon) {}
+  ~AbstractAction() {}
+
+  void setShortcut(const Keyboard::Shortcut &shortcut) { m_shortcuts = {shortcut}; }
+  void addShortcut(const Keyboard::Shortcut &shortcut) { m_shortcuts.emplace_back(shortcut); }
 
   /**
    * First registered keyboard shortcut, sometimes referred as "primary" keyboard shortcut.
    */
-  std::optional<KeyboardShortcutModel> shortcut() const {
+  std::optional<Keyboard::Shortcut> shortcut() const {
     if (m_shortcuts.empty()) return std::nullopt;
 
     return m_shortcuts.front();
@@ -43,15 +46,14 @@ public:
   bool isBoundTo(const QKeyEvent *event) {
     if (event->key() == Qt::Key_Enter) {
       qDebug() << "remapping numpad enter to return";
-      return isBoundTo(KeyboardShortcut(Qt::Key_Return, event->modifiers()));
+      return isBoundTo(Keyboard::Shortcut(Qt::Key_Return, event->modifiers()));
     }
 
-    return isBoundTo(KeyboardShortcut(event));
+    return isBoundTo(Keyboard::Shortcut(event));
   }
-  bool isBoundTo(const KeyboardShortcutModel &model) { return isBoundTo(KeyboardShortcut(model)); }
-  bool isBoundTo(const KeyboardShortcut &shortcut) {
-    return std::ranges::any_of(m_shortcuts,
-                               [&](auto &&model) { return KeyboardShortcut(model).equals(shortcut); });
+
+  bool isBoundTo(const Keyboard::Shortcut &shortcut) {
+    return std::ranges::any_of(m_shortcuts, [&](auto &&model) { return model == shortcut; });
   }
 
   // Note: submenu are currently not implemented and a good implementation will require
@@ -72,10 +74,7 @@ public:
   }
 
   virtual QString title() const { return m_title; }
-  virtual ImageURL icon() const { return m_icon; }
-
-  AbstractAction() {}
-  AbstractAction(const QString &title, const ImageURL &icon) : m_title(title), m_icon(icon) {}
+  virtual std::optional<ImageURL> icon() const { return m_icon; }
 
   virtual void execute(ApplicationContext *context) {}
 
@@ -84,13 +83,11 @@ public:
 
   virtual bool isPushView() const { return false; }
 
-  ~AbstractAction() {}
-
 protected:
   QString m_title;
-  ImageURL m_icon;
+  std::optional<ImageURL> m_icon;
   Style m_style = Style::Normal;
-  std::vector<KeyboardShortcutModel> m_shortcuts;
+  std::vector<Keyboard::Shortcut> m_shortcuts;
   bool m_primary = false;
   bool m_autoClose = false;
 
@@ -114,7 +111,7 @@ public:
   virtual void executeAfter(ApplicationContext *ctx) {}
 
   QString title() const override { return m_proxy->title(); }
-  ImageURL icon() const override { return m_proxy->icon(); }
+  std::optional<ImageURL> icon() const override { return m_proxy->icon(); }
 
 private:
   std::unique_ptr<AbstractAction> m_proxy;
@@ -128,10 +125,10 @@ struct StaticAction : public AbstractAction {
   }
 
 public:
-  StaticAction(const QString &title, const ImageURL &url, const std::function<void()> &fn)
+  StaticAction(const QString &title, const std::optional<ImageURL> &url, const std::function<void()> &fn)
       : AbstractAction(title, url), m_fn([fn](ApplicationContext *ctx) { fn(); }) {}
 
-  StaticAction(const QString &title, const ImageURL &url,
+  StaticAction(const QString &title, const std::optional<ImageURL> &url,
                const std::function<void(ApplicationContext *ctx)> &fn)
       : AbstractAction(title, url), m_fn(fn) {}
 };

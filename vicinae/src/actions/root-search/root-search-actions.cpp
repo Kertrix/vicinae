@@ -1,6 +1,6 @@
 #include "actions/root-search/root-search-actions.hpp"
 #include "common.hpp"
-#include "../../ui/image/url.hpp"
+#include "ui/image/url.hpp"
 #include "service-registry.hpp"
 #include "ui/action-pannel/action.hpp"
 #include "ui/alert/alert.hpp"
@@ -47,7 +47,7 @@ void MarkItemAsFavorite::execute(ApplicationContext *ctx) {
 MarkItemAsFavorite::MarkItemAsFavorite(const QString &id)
     : AbstractAction("Mark as favorite", ImageURL::builtin("stars")), m_id(id) {}
 
-ImageURL ToggleItemAsFavorite::icon() const {
+std::optional<ImageURL> ToggleItemAsFavorite::icon() const {
   if (m_value) return ImageURL::builtin("star-disabled");
   return ImageURL::builtin("star");
 }
@@ -72,7 +72,7 @@ void ToggleItemAsFavorite::execute(ApplicationContext *ctx) {
     if (targetValue) {
       toast->setToast("Failed to add to favorites");
     } else {
-      toast->setToast("Failed to remove from favorites", ToastPriority::Danger);
+      toast->setToast("Failed to remove from favorites", ToastStyle::Danger);
     }
   }
 };
@@ -96,8 +96,6 @@ QString DefaultActionWrapper::title() const { return m_action->title(); }
 DefaultActionWrapper::DefaultActionWrapper(const QString &id, AbstractAction *action)
     : AbstractAction(action->title(), action->icon()), m_id(id), m_action(action) {
   setAutoClose(action->autoClose());
-  setPrimary(true);
-  setShortcut({.key = "return"});
 }
 
 void DisableItemAction::execute(ApplicationContext *ctx) {
@@ -113,9 +111,9 @@ void DisableItemAction::execute(ApplicationContext *ctx) {
     if (!ok) return;
 
     if (manager->disableItem(id)) {
-      toast->setToast("Item disabled", ToastPriority::Success);
+      toast->setToast("Item disabled", ToastStyle::Success);
     } else {
-      toast->setToast("Failed to disable", ToastPriority::Danger);
+      toast->setToast("Failed to disable", ToastStyle::Danger);
     }
   });
 
